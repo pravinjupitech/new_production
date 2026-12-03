@@ -195,7 +195,6 @@ export const UpdateUser = async (req, res, next) => {
     if (req.file) {
       req.body.profileImage = req.file.filename;
     }
-    console.log("req.",req.body,req.body.role);
     
     const userId = req.params.id;
     const existingUser = await User.findById(userId);
@@ -205,7 +204,7 @@ export const UpdateUser = async (req, res, next) => {
       if (req.body.setRule) {
         req.body.setRule = JSON.parse(req.body.setRule);
       }
-      if (req.body.role.length > 0) {
+      if (req.body.role&&req.body.role.length > 0) {
         req.body.role = JSON.parse(req.body.role);
       }
       const findRole = await Role.findById(req.body.rolename);
