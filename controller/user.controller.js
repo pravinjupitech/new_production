@@ -195,6 +195,8 @@ export const UpdateUser = async (req, res, next) => {
     if (req.file) {
       req.body.profileImage = req.file.filename;
     }
+    console.log("req.",req.body,req.body.role);
+    
     const userId = req.params.id;
     const existingUser = await User.findById(userId);
     if (!existingUser) {
