@@ -78,6 +78,9 @@ const ProductSchema = new mongoose.Schema(
     GSTRate: {
       type: Number,
     },
+    gstType: {
+      type: String,
+    },
     Product_Desc: {
       type: String,
     },
