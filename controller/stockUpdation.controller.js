@@ -754,239 +754,353 @@ export const financeYearWiseReport1 = async (req, res) => {
   }
 };
 
-export const financeYearWiseReport = async (req, res, next) => {
+export const financeYearWiseReport = async (req, res) => {
     try {
-        const { database } = req.params;
+        const { database, financeYear } = req.params;
 
-        const purchaseOrders = await PurchaseOrder.find({ database, status: { $ne: "Deactive" } });
-        const salesOrders = await CreateOrder.find({ database, status: { $ne: "Deactive" } });
-        const productMap = {};
-        const allProductIds = new Set();
-
-        for (const po of purchaseOrders) {
-            const status = po.status || 'pending';
-            const totalTax = (status === 'completed')
-                ? ((po.coolieAndCartage || 0) +
-                    (po.labourCost || 0) +
-                    (po.localFreight || 0) +
-                    (po.miscellaneousCost || 0) +
-                    (po.transportationCost || 0) +
-                    (po.tax || 0)) / po.orderItems.length
-                : 0;
-            for (const item of po.orderItems) {
-                const productId = item.productId?.toString();
-                if (!productId) continue;
-
-                allProductIds.add(productId);
-                const qty = item.qty || 0;
-                const totalPrice = item?.qty * item?.price || 0;
-
-                if (!productMap[productId]) {
-                    productMap[productId] = {
-                        productId,
-                        pQty: 0,
-                        purchasePendingQty: 0,
-                        sQty: 0,
-                        openingRate: 0,
-                        oQty: 0,
-                        Product_Title: "",
-                        warehouseName: "",
-                        GSTRate: 0,
-                        HSN_Code: "",
-                        openingCombineTotal: 0,
-                        pTotalPrice: 0,
-                        avgPurchaseRate: 0,
-                        totalPurchaseData: 0,
-                        pendingStock: 0,
-                        pendingRate: 0,
-                        pendingStockTotal: 0,
-                        sRate: 0,
-                        sTotal: 0,
-                        closingQty: 0,
-                        closingAveRate: 0,
-                        closingTotal: 0,
-                        totalTax: 0
-                    };
-                }
-
-                const entry = productMap[productId];
-
-                if (status === 'completed') {
-                    entry.pQty += qty;
-                    entry.pTotalPrice += totalPrice;
-                    entry.totalTax += totalTax;
-                    entry.totalPurchaseData += totalPrice + totalTax;
-                } else {
-                    entry.purchasePendingQty += qty;
-                }
-            }
-        }
-        for (const so of salesOrders) {
-            const status = so.status || 'pending';
-
-            for (const item of so.orderItems) {
-                const productId = item.productId?.toString();
-                if (!productId) continue;
-
-                allProductIds.add(productId);
-                const qty = item.qty || 0;
-
-
-
-                const sTotal = item?.qty * item?.price || 0;
-
-                if (!productMap[productId]) {
-                    productMap[productId] = {
-                        productId,
-                        pQty: 0,
-                        purchasePendingQty: 0,
-                        sQty: 0,
-                        openingRate: 0,
-                        oQty: 0,
-                        Product_Title: "",
-                        warehouseName: "",
-                        GSTRate: 0,
-                        HSN_Code: "",
-                        openingCombineTotal: 0,
-                        pTotalPrice: 0,
-                        avgPurchaseRate: 0,
-                        totalPurchaseData: 0,
-                        pendingStock: 0,
-                        pendingRate: 0,
-                        pendingStockTotal: 0,
-                        sRate: 0,
-                        sTotal: 0,
-                        closingQty: 0,
-                        closingAveRate: 0,
-                        closingTotal: 0,
-                        totalTax: 0
-                    };
-                }
-
-                const entry = productMap[productId];
-
-                if (status === 'completed') {
-                    entry.sQty += qty;
-                    entry.sTotal += sTotal;
-                } else {
-                    entry.pendingStock += qty;
-                    entry.pendingStockTotal += sTotal;
-                }
-            }
+        if (!database || !financeYear) {
+            return res.status(400).json({
+                status: false,
+                message: "Database and financeYear are required"
+            });
         }
 
-        const productList = await Product.find({ database, status: "Active" }).populate({ path: "warehouse", model: "warehouse" });
+        // Financial year format: 2026-2027
+        const [startYear, endYear] = financeYear.split("-").map(Number);
 
-        for (const product of productList) {
-            const id = product._id.toString();
-
-            if (!productMap[id]) {
-                productMap[id] = {
-                    productId: id,
-                    pQty: 0,
-                    purchasePendingQty: 0,
-                    sQty: 0,
-                    openingRate: 0,
-                    oQty: 0,
-                    Product_Title: "",
-                    warehouseName: "",
-                    GSTRate: 0,
-                    HSN_Code: "",
-                    openingCombineTotal: 0,
-                    pTotalPrice: 0,
-                    avgPurchaseRate: 0,
-                    totalPurchaseData: 0,
-                    pendingStock: 0,
-                    pendingRate: 0,
-                    pendingStockTotal: 0,
-                    sRate: 0,
-                    sTotal: 0,
-                    closingQty: 0,
-                    closingAveRate: 0,
-                    closingTotal: 0,
-                    totalTax: 0
-                };
-            }
-
-            const entry = productMap[id];
-
-            entry.openingRate = product.openingRate || 0;
-            entry.oQty = product.Opening_Stock || 0;
-            entry.Product_Title = product.Product_Title || "";
-            entry.warehouseName = product.warehouse?.warehouseName;
-            entry.GSTRate = product.GSTRate;
-            entry.HSN_Code = product.HSN_Code || "";
-            entry.openingCombineTotal = entry.openingRate * entry.oQty;
-
-            const totalQty = entry.oQty + entry.pQty;
-
-            entry.avgPurchaseRate = entry.pQty > 0
-                ? (entry.pTotalPrice + entry.totalTax) / entry.pQty
-                : 0;
-
-            entry.sRate = entry.sQty > 0
-                ? entry.sTotal / entry.sQty
-                : 0;
-
-            entry.pendingRate = entry.pendingStockTotal + entry.pendingStock;
-
-            entry.closingQty = entry.oQty + entry.pQty - entry.pendingStock - entry.sQty;
-
-            entry.closingAveRate = totalQty > 0
-                ? (entry.openingCombineTotal + entry.totalPurchaseData) / totalQty
-                : 0;
-
-            entry.closingTotal = entry.closingQty * entry.closingAveRate;
+        if (!startYear || !endYear || endYear !== startYear + 1) {
+            return res.status(400).json({
+                status: false,
+                message: "Invalid financial year format. Use YYYY-YYYY"
+            });
         }
-        const stockReport = Object.values(productMap);
 
-        const totalSummary = stockReport.reduce((acc, item) => {
-            acc.Product_Title = "Total";
-            acc.pQty += item.pQty || 0;
-            acc.purchasePendingQty += item.purchasePendingQty || 0;
-            acc.sQty += item.sQty || 0;
-            acc.oQty += item.oQty || 0;
-            acc.openingCombineTotal += item.openingCombineTotal || 0;
-            acc.pTotalPrice += item.pTotalPrice || 0;
-            acc.totalPurchaseData += item.totalPurchaseData || 0;
-            acc.pendingStock += item.pendingStock || 0;
-            acc.pendingStockTotal += item.pendingStockTotal || 0;
-            acc.pendingRate += item.pendingRate || 0;
-            acc.sTotal += item.sTotal || 0;
-            acc.closingQty += item.closingQty || 0;
-            acc.closingTotal += item.closingTotal || 0;
-            acc.totalTax += item.totalTax || 0;
-            return acc;
-        }, {
-            pQty: 0,
-            purchasePendingQty: 0,
-            sQty: 0,
-            oQty: 0,
-            openingCombineTotal: 0,
-            pTotalPrice: 0,
-            totalPurchaseData: 0,
-            pendingStock: 0,
-            pendingStockTotal: 0,
-            pendingRate: 0,
-            sTotal: 0,
-            closingQty: 0,
-            closingTotal: 0,
-            totalTax: 0
+        // Financial year: 1 April to 31 March
+        const financialYearStart = new Date(startYear, 3, 1);
+        const financialYearEnd = new Date(endYear, 3, 1);
+
+        const [
+            stockUpdations,
+            products,
+            productions,
+            purchaseOrders,
+            salesOrders
+        ] = await Promise.all([
+            StockUpdation.find({
+                database,
+                financeYear,
+                status: { $ne: "Deactive" }
+            }).populate([
+                { path: "productItems.toProductId", model: "product" },
+                { path: "productItems.fromProductId", model: "product" }
+            ]),
+
+            Product.find({
+                database,
+                status: "Active"
+            }),
+
+            StartProduction.find({
+                database,
+                financeYear,
+                status: { $ne: "Deactive" }
+            }),
+
+            PurchaseOrder.find({
+                database,
+                // date: {
+                //     $gte: financialYearStart,
+                //     $lt: financialYearEnd
+                // },
+                status: { $ne: "Deactive" }
+            }),
+
+            CreateOrder.find({
+                database,
+                // date: {
+                //     $gte: financialYearStart,
+                //     $lt: financialYearEnd
+                // },
+                status: { $ne: "Deactive" }
+            })
+        ]);
+
+        const toNumber = (value) => {
+            const number = Number(value);
+            return Number.isFinite(number) ? number : 0;
+        };
+
+        const getId = (value) => {
+            if (!value) return null;
+            return String(value._id || value);
+        };
+
+        const getProductQty = (units = []) => {
+            return units.reduce((total, unit) => {
+                return total + toNumber(unit?.grossQty);
+            }, 0);
+        };
+
+        // Create report only from active products.
+        const productMap = new Map();
+
+        products.forEach((product) => {
+            const productId = String(product._id);
+
+            const openingQty = toNumber(
+                product.Opening_Stock
+            );
+
+            const openingRate = toNumber(
+                product.openingRate
+            );
+
+            productMap.set(productId, {
+                productId,
+                Product_Title: product.Product_Title,
+                HSN_Code: product.HSN_Code,
+                category: product.category,
+
+                oQty: openingQty,
+                openingRate,
+                openingTotal: openingQty * openingRate,
+
+                iQty: 0,
+                inwardTotal: 0,
+
+                outwardQty: 0,
+
+                closingQty: 0,
+                closingRate: 0,
+                closingTotal: 0
+            });
         });
 
+        // Helper: add inward stock.
+        const addInward = (productId, qty, rate = 0) => {
+            const id = getId(productId);
+            const report = productMap.get(id);
+
+            if (!report) return;
+
+            const quantity = toNumber(qty);
+            const price = toNumber(rate);
+
+            if (quantity <= 0) return;
+
+            report.iQty += quantity;
+            report.inwardTotal += quantity * price;
+        };
+
+        // Helper: add outward stock.
+        const addOutward = (productId, qty) => {
+            const id = getId(productId);
+            const report = productMap.get(id);
+
+            if (!report) return;
+
+            const quantity = toNumber(qty);
+
+            if (quantity <= 0) return;
+
+            report.outwardQty += quantity;
+        };
+
+        // ------------------------------------------------
+        // 1. STOCK UPDATION
+        // ------------------------------------------------
+
+        stockUpdations.forEach((stock) => {
+            (stock.productItems || []).forEach((item) => {
+                const transferQty = toNumber(item.transferQty);
+                const rate = toNumber(item.price);
+
+                // Stock received into destination product.
+                if (item.toProductId) {
+                    addInward(
+                        item.toProductId,
+                        transferQty,
+                        rate
+                    );
+                }
+
+                // Stock sent from source product.
+                if (item.fromProductId) {
+                    addOutward(
+                        item.fromProductId,
+                        transferQty
+                    );
+                }
+            });
+        });
+
+        // ------------------------------------------------
+        // 2. START PRODUCTION
+        // ------------------------------------------------
+
+        productions.forEach((production) => {
+            // Raw material consumed: outward.
+            const rawQty = getProductQty(
+                production.rProduct_name_Units || []
+            );
+
+            addOutward(
+                production.rProduct_name,
+                rawQty
+            );
+
+            // Finished products produced: inward.
+            (production.finalProductDetails || []).forEach((item) => {
+                const finalQty = getProductQty(
+                    item.fProduct_name_Units || []
+                );
+
+                addInward(
+                    item.fProduct_name,
+                    finalQty,
+                    0
+                );
+            });
+
+            // Wastage products produced: inward.
+            (production.wastageProductDetails || []).forEach((item) => {
+                const wastageQty = getProductQty(
+                    item.wProduct_name_Units || []
+                );
+
+                addInward(
+                    item.wProduct_name,
+                    wastageQty,
+                    0
+                );
+            });
+        });
+
+        // ------------------------------------------------
+        // 3. PURCHASE ORDERS: INWARD STOCK
+        // ------------------------------------------------
+
+        purchaseOrders.forEach((purchase) => {
+            (purchase.orderItems || []).forEach((item) => {
+                /*
+                 * ReceiveQty is a String in your schema.
+                 * If it is empty, this code falls back to ordered qty.
+                 *
+                 * DamageQty is subtracted from the received quantity.
+                 */
+                const receivedQty =
+                    item.ReceiveQty !== undefined &&
+                    item.ReceiveQty !== null &&
+                    item.ReceiveQty !== ""
+                        ? toNumber(item.ReceiveQty)
+                        : toNumber(item.qty);
+
+                const damageQty = toNumber(item.DamageQty);
+
+                const finalReceivedQty = Math.max(
+                    0,
+                    receivedQty - damageQty
+                );
+
+                // Use landedCost first for purchase valuation.
+                const purchaseRate =
+                    toNumber(item.landedCost) ||
+                    toNumber(item.basicPrice) ||
+                    toNumber(item.price);
+
+                addInward(
+                    item.productId,
+                    finalReceivedQty,
+                    purchaseRate
+                );
+            });
+        });
+
+        // ------------------------------------------------
+        // 4. SALES ORDERS: OUTWARD STOCK
+        // ------------------------------------------------
+
+        salesOrders.forEach((sale) => {
+            (sale.orderItems || []).forEach((item) => {
+                const soldQty = toNumber(item.qty);
+
+                addOutward(
+                    item.productId,
+                    soldQty
+                );
+            });
+        });
+
+        // ------------------------------------------------
+        // 5. FINAL CLOSING STOCK CALCULATION
+        // ------------------------------------------------
+
+        const stockReport = Array.from(productMap.values()).map(
+            (item) => {
+                const availableQty = item.oQty + item.iQty;
+
+                item.closingQty =
+                    availableQty - item.outwardQty;
+
+                // Weighted average rate.
+                item.closingRate =
+                    availableQty > 0
+                        ? (
+                            item.openingTotal + item.inwardTotal
+                        ) / availableQty
+                        : 0;
+
+                item.closingTotal =
+                    item.closingQty * item.closingRate;
+
+                return item;
+            }
+        );
+
+        // ------------------------------------------------
+        // 6. TOTAL SUMMARY
+        // ------------------------------------------------
+
+        const totalSummary = stockReport.reduce(
+            (total, item) => {
+                total.oQty += item.oQty;
+                total.openingTotal += item.openingTotal;
+
+                total.iQty += item.iQty;
+                total.inwardTotal += item.inwardTotal;
+
+                total.outwardQty += item.outwardQty;
+
+                total.closingQty += item.closingQty;
+                total.closingTotal += item.closingTotal;
+
+                return total;
+            },
+            {
+                oQty: 0,
+                openingTotal: 0,
+                iQty: 0,
+                inwardTotal: 0,
+                outwardQty: 0,
+                closingQty: 0,
+                closingTotal: 0
+            }
+        );
+
         return res.status(200).json({
-            message: "Stock report generated successfully",
             status: true,
+            message: "Financial year stock report generated successfully",
             data: stockReport,
             totalSummary
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("financeYearWiseReport error:", error);
+
         return res.status(500).json({
-            message: "Internal Server Error",
-            error: error.message,
-            status: false
+            status: false,
+            message: "Failed to generate financial year stock report",
+            error: error.message
         });
     }
 };
