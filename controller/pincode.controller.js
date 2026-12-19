@@ -88,27 +88,38 @@ export const viewPincodes = async (req, res) => {
 };
 
 
+
 export const viewPincode = async (req, res, next) => {
     try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 100; 
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const limit = Math.max(parseInt(req.query.limit, 10) || 100, 1);
         const skip = (page - 1) * limit;
 
-        const search = req.query.search || "";
+        const search = String(req.query.search || "").trim();
 
-        const query = search
-            ? {
-                $or: [
-                    { pincode: { $regex: search, $options: "i" } },
-                    { city: { $regex: search, $options: "i" } },
-                    { state: { $regex: search, $options: "i" } },
-                    { district: { $regex: search, $options: "i" } }
-                ]
+        let query = {};
+
+        if (search) {
+            const orConditions = [
+                { city: { $regex: search, $options: "i" } },
+                { state: { $regex: search, $options: "i" } },
+                { district: { $regex: search, $options: "i" } }
+            ];
+
+            // Add pincode condition only when search is numeric
+            if (/^\d+$/.test(search)) {
+                orConditions.push({ pincode: Number(search) });
             }
-            : {};
+
+            query = { $or: orConditions };
+        }
 
         const [pinCodeList, total] = await Promise.all([
-            Pincode.find(query).skip(skip).limit(limit),
+            Pincode.find(query)
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+
             Pincode.countDocuments(query)
         ]);
 
@@ -118,12 +129,13 @@ export const viewPincode = async (req, res, next) => {
             currentPage: page,
             totalPages: Math.ceil(total / limit),
             totalRecords: total,
-            limit: limit,
+            limit,
             pinCodeList
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("viewPincode Error:", error);
+
         return res.status(500).json({
             message: "Internal Server Error",
             error: error.message,
@@ -131,6 +143,7 @@ export const viewPincode = async (req, res, next) => {
         });
     }
 };
+
 
 export const updatePincode = async (req, res, next) => {
     try {
