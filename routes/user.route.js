@@ -28,6 +28,7 @@ import {
   saveUserWithExcel,
   updatePassword,
   updatePlan,
+  updateServiceArea,
   updateUserWithExcel,
   verifyOTP,
   verifyPanNo,
@@ -83,6 +84,7 @@ router.post("/update-password/:id", updatePassword);
 router.get("/user-list/:database", UserList);
 router.get("/view-warehouse/:id", ViewWarehouse);
 router.post("/assign-user", assignUser);
+router.put("/update-area",updateServiceArea)
 
 router.post("/verify-pan-no", verifyPanNo);
 
